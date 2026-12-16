@@ -130,10 +130,13 @@ class Ds18b20:
 
   If the sensor is parasitic, automatically uses the 'power' feature of the
     bus, unless the $power parameter is set to false.
+
+  If $check-crc is true, then reads the whole scratchpad and verifies its CRC.
+    See $(read-temperature-from-scratchpad --raw --check-crc).
   */
-  read-temperature --power/bool=true -> float:
+  read-temperature --power/bool=true --check-crc/bool=false -> float:
     if is-closed: throw "CLOSED"
-    return (read-temperature --raw --power=power) / 16.0
+    return (read-temperature --raw --power=power --check-crc=check-crc) / 16.0
 
   /**
   Reads the temperature and returns the raw value as returned by the sensor.
@@ -142,22 +145,28 @@ class Ds18b20:
 
   If the sensor is parasitic, automatically uses the 'power' feature of the
     bus, unless the $power parameter is set to false.
+
+  If $check-crc is true, then reads the whole scratchpad and verifies its CRC.
+    See $(read-temperature-from-scratchpad --raw --check-crc).
   */
-  read-temperature --raw/bool --power/bool=true -> int:
+  read-temperature --raw/bool --power/bool=true --check-crc/bool=false -> int:
     if not raw: throw "INVALID ARGUMENT"
     if id == null and not is-single_:
       throw "BROADCAST TEMPERATURE READ NOT SUPPORTED"
     do-conversion --power=power
-    return read-temperature-from-scratchpad --raw
+    return read-temperature-from-scratchpad --raw --check-crc=check-crc
 
   /**
   Reads the temperature from the scratchpad and returns it in degrees Celsius.
 
   The scratchpad contains the last temperature measurement the device has
     performed. This method does not start a new measurement.
+
+  If $check-crc is true, then reads the whole scratchpad and verifies its CRC.
+    See $(read-temperature-from-scratchpad --raw --check-crc).
   */
-  read-temperature-from-scratchpad -> float:
-    return (read-temperature-from-scratchpad --raw) / 16.0
+  read-temperature-from-scratchpad --check-crc/bool=false -> float:
+    return (read-temperature-from-scratchpad --raw --check-crc=check-crc) / 16.0
 
   /**
   Reads the temperature from the scratchpad and returns the raw value as
@@ -165,9 +174,16 @@ class Ds18b20:
 
   The scratchpad contains the last temperature measurement the device has
     performed. This method does not start a new measurement.
+
+  If $check-crc is false, then only reads the two temperature bytes, which is
+    faster, but bit errors on the bus go unnoticed. If $check-crc is true,
+    then reads the whole scratchpad with $read-scratchpad, which throws if
+    the scratchpad is corrupted.
   */
-  read-temperature-from-scratchpad --raw/bool -> int:
+  read-temperature-from-scratchpad --raw/bool --check-crc/bool=false -> int:
     if not raw: throw "INVALID ARGUMENT"
+    if check-crc:
+      return LITTLE-ENDIAN.int16 (read-scratchpad --check-crc) 0
     if is-closed: throw "CLOSED"
     if id == null and not is-single_:
       throw "BROADCAST TEMPERATURE READ NOT SUPPORTED"
@@ -255,7 +271,11 @@ class Ds18b20:
     committed to EEPROM, the scratchpad is volatile and is reset to the
     EEPROM values on power up.
 
-  If $check-crc is true, then verifies the CRC of the scratchpad (the last byte).
+  If $check-crc is true, then verifies the CRC of the scratchpad (the last byte)
+    and throws "CRC ERROR" if it doesn't match. It also throws "INVALID
+    SCRATCHPAD" if the configuration register is zero: a bus that is stuck
+    low reads as all zeros, which has a valid CRC. A real configuration
+    register always has bits 0 through 4 set.
 
   The result contains the following bytes:
   - 0: temperature LSB
@@ -281,11 +301,12 @@ class Ds18b20:
     select-self_
     bus_.write-byte READ-SCRATCHPAD_
     result := bus_.read 9
-    // Check that the crc is correct.
     if check-crc:
       crc := one-wire.Bus.crc8 --bytes=result[..8]
       if crc != result[8]:
         throw "CRC ERROR"
+      if result[4] == 0:
+        throw "INVALID SCRATCHPAD"
     return result
 
   /**
