@@ -149,8 +149,7 @@ class Ds18b20:
   If $check-crc is true, then reads the whole scratchpad and verifies its CRC.
     See $(read-temperature-from-scratchpad --raw --check-crc).
   */
-  read-temperature --raw/bool --power/bool=true --check-crc/bool=false -> int:
-    if not raw: throw "INVALID ARGUMENT"
+  read-temperature --raw/True --power/bool=true --check-crc/bool=false -> int:
     if id == null and not is-single_:
       throw "BROADCAST TEMPERATURE READ NOT SUPPORTED"
     do-conversion --power=power
@@ -180,8 +179,7 @@ class Ds18b20:
     then reads the whole scratchpad with $read-scratchpad, which throws if
     the scratchpad is corrupted.
   */
-  read-temperature-from-scratchpad --raw/bool --check-crc/bool=false -> int:
-    if not raw: throw "INVALID ARGUMENT"
+  read-temperature-from-scratchpad --raw/True --check-crc/bool=false -> int:
     if check-crc:
       return LITTLE-ENDIAN.int16 (read-scratchpad --check-crc) 0
     if is-closed: throw "CLOSED"
